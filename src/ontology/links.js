@@ -183,8 +183,19 @@ function eachLeaf (value, path, visit) {
   else eachLeaf(value[head], rest, visit)
 }
 
+// Names that lead to the prototype chain instead of a row's own data.  A link
+// path or `as` is caller input, and writing through one of these would change
+// every object in the process.
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function assertNotPrototypeKey (key, where) {
+  if (PROTOTYPE_KEYS.has(key)) throw new Error(`link.${where} "${key}" is not allowed: it names the prototype, not a field of the rows`)
+}
+
 function validateSpec (spec) {
   if (!spec || typeof spec.field !== 'string' || !spec.field) throw new Error('A link needs a field')
+  for (const segment of spec.field.split('.')) assertNotPrototypeKey(segment, 'field')
+  assertNotPrototypeKey(spec.as, 'as')
   for (const how of spec.match || []) {
     if (!MATCHES.includes(how)) throw new Error(`link.match "${how}" is not one of: ${MATCHES.join(', ')}`)
   }

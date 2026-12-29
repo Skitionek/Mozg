@@ -239,6 +239,27 @@ describe('applying links to rows', () => {
     await links.applyLinks([{ d: null }], [{ field: 'd', ontology: 'mini' }])
   })
 
+  test('refuses a path or a key that would reach the prototype, and leaves Object.prototype alone', async () => {
+    // Given rows from a query and links that name the prototype chain
+    const rows = [{ id: 1, disease: 'asthma' }]
+    const prototypeKeys = ['__proto__', 'constructor', 'prototype']
+
+    for (const key of prototypeKeys) {
+      // When a link walks through, or writes to, such a name
+      const throughField = links.applyLinks(rows, [{ field: `${key}.toString`, as: 'toString', ontology: 'mini' }])
+      const intoKey = links.applyLinks(rows, [{ field: 'disease', as: key, ontology: 'mini' }])
+
+      // Then both are refused with an error naming the key
+      await assert.rejects(throughField, new RegExp(`"${key}" is not allowed`))
+      await assert.rejects(intoKey, new RegExp(`"${key}" is not allowed`))
+    }
+
+    // And nothing was written to the shared prototype
+    assert.equal(String({}), '[object Object]')
+    assert.equal(Object.hasOwn(Object.prototype, 'toTerm'), false)
+    assert.deepEqual(Object.keys(rows[0]), ['id', 'disease'], 'the rows were left alone')
+  })
+
   test('gives a clear error for an unknown ontology, a bad match and too many links', async () => {
     await assert.rejects(links.applyLinks([{ d: 'x' }], [{ field: 'd', ontology: 'nope' }]), /Unknown ontology "nope"\. Configured: mini\./)
     await assert.rejects(links.applyLinks([{ d: 'x' }], [{ field: 'd', ontology: 'mini', match: ['fuzzy'] }]), /not one of: id, label, synonym, xref/)
